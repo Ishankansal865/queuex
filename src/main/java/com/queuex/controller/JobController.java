@@ -3,7 +3,9 @@ package com.queuex.controller;
 import com.queuex.dto.JobRequest;
 import com.queuex.dto.JobResponse;
 import com.queuex.dto.JobStatusResponse;
+import com.queuex.entity.Job;
 import com.queuex.enums.JobStatus;
+import com.queuex.repository.JobRepository;
 import com.queuex.service.JobService;
 
 import jakarta.validation.Valid;
@@ -21,12 +23,16 @@ public class JobController {
 
     private final JobService jobService;
     private final JobStatusService jobStatusService;
+    private final JobRepository jobRepository;
+
     public JobController(
             JobService jobService,
-            JobStatusService jobStatusService) {
+            JobStatusService jobStatusService,
+            JobRepository jobRepository) {
 
         this.jobService = jobService;
         this.jobStatusService = jobStatusService;
+        this.jobRepository = jobRepository;
     }
 
     // Get Job Status using Redis
@@ -78,5 +84,22 @@ public class JobController {
         jobService.deleteJob(id);
 
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/dead")
+    public List<Job> getDeadJobs() {
+
+        return jobRepository.findByStatus(JobStatus.DEAD);
+    }
+
+    @PostMapping("/{jobId}/retry")
+    public ResponseEntity<String> retryJob(
+            @PathVariable Long jobId) {
+
+        jobStatusService.retryDeadJob(jobId);
+
+        return ResponseEntity.ok(
+                "Job successfully moved to PENDING"
+        );
     }
 }

@@ -9,6 +9,7 @@ import com.queuex.event.JobStatusChangedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.LocalDateTime;
 
 @Service
 public class JobStatusService {
@@ -96,5 +97,80 @@ public class JobStatusService {
 
     public void removeJobStatus(Long jobId) {
         invalidateJobStatus(jobId);
+    }
+
+    @Transactional
+    public void scheduleRetry(Long jobId) {
+
+        Job job = jobRepository.findById(jobId)
+                .orElseThrow(() ->
+                        new RuntimeException("Job not found"));
+
+        if (job.getRetryCount() < job.getMaxRetries()) {
+
+            job.setRetryCount(job.getRetryCount() + 1);
+
+            long delay = Math.min(
+                    300,
+                    (long) (5 * Math.pow(
+                            2,
+                            job.getRetryCount() - 1
+                    ))
+            );
+
+            job.setStatus(JobStatus.PENDING);
+
+            job.setScheduledAt(
+                    LocalDateTime.now().plusSeconds(delay)
+            );
+
+        } else {
+
+            job.setStatus(JobStatus.DEAD);
+
+            System.out.println(
+                    "Job moved to Dead Letter Queue: " + jobId
+            );
+        }
+
+        jobRepository.save(job);
+
+        eventPublisher.publishEvent(
+                new JobStatusChangedEvent(jobId)
+        );
+    }
+
+    @Transactional
+    public void retryDeadJob(Long jobId) {
+
+        Job job = jobRepository.findById(jobId)
+                .orElseThrow(() ->
+                        new RuntimeException("Job not found"));
+
+        // Only DEAD jobs can be manually retried
+        if (job.getStatus() != JobStatus.DEAD) {
+            throw new IllegalStateException(
+                    "Only DEAD jobs can be retried"
+            );
+        }
+
+        // Reset retry count
+        job.setRetryCount(0);
+
+        // Make job available immediately
+        job.setStatus(JobStatus.PENDING);
+
+        job.setScheduledAt(null);
+
+        jobRepository.save(job);
+
+        // Invalidate Redis cache after transaction commits
+        eventPublisher.publishEvent(
+                new JobStatusChangedEvent(jobId)
+        );
+
+        System.out.println(
+                "Dead job manually retried: " + jobId
+        );
     }
 }
