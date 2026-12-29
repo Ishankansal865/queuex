@@ -26,6 +26,7 @@ public class JobExecutor {
                         "Unsupported job type: " + job.getJobType()
                 );
         }
+        throw new RuntimeException("Testing retry mechanism");
     }
 
     private void sendEmail(Job job) {
@@ -60,4 +61,6 @@ public class JobExecutor {
 
         System.out.println("Report generated successfully!");
     }
+
+
 }

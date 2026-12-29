@@ -42,4 +42,12 @@ public interface JobRepository extends JpaRepository<Job, Long> {
                  OR scheduled_at <= CURRENT_TIMESTAMP)
             """, nativeQuery = true)
     int claimJob(@Param("id") Long id);
+
+    @Query(value = """
+        SELECT id
+        FROM jobs
+        WHERE status = 'RUNNING'
+        AND updated_at < CURRENT_TIMESTAMP - INTERVAL '5 minutes'
+        """, nativeQuery = true)
+    List<Long> findStuckJobIds();
 }

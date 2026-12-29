@@ -88,20 +88,17 @@ public class JobProcessingService {
 
             try {
 
-                // Update PostgreSQL and publish cache invalidation event
-                jobStatusService.updateStatus(
-                        jobId,
-                        JobStatus.FAILED
-                );
+                jobStatusService.scheduleRetry(jobId);
 
             } catch (Exception updateException) {
 
                 System.out.println(
-                        "Could not update failed status for Job: "
+                        "Could not schedule retry for Job: "
                                 + jobId
                                 + " Error: "
                                 + updateException.getMessage()
                 );
+
             }
         }
     }
