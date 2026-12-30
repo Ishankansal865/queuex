@@ -4,6 +4,8 @@ import com.queuex.entity.Job;
 import com.queuex.enums.JobStatus;
 import com.queuex.repository.JobRepository;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
@@ -12,6 +14,9 @@ import java.util.concurrent.Executor;
 
 @Service
 public class JobProcessingService {
+
+    private static final Logger log =
+            LoggerFactory.getLogger(JobProcessingService.class);
 
     private final JobRepository jobRepository;
     private final JobClaimService jobClaimService;
@@ -61,9 +66,10 @@ public class JobProcessingService {
                     .orElseThrow(() ->
                             new RuntimeException("Job not found"));
 
-            System.out.println(
+            log.info(
+                    "Processing job: {} using thread: {}",
+                    jobId,
                     Thread.currentThread().getName()
-                            + " processing Job: " + jobId
             );
 
             // Execute actual job
@@ -75,28 +81,24 @@ public class JobProcessingService {
                     JobStatus.COMPLETED
             );
 
-            System.out.println(
-                    "Job completed successfully: " + jobId
-            );
+            log.info("Job completed successfully: {}", jobId);
 
         } catch (Exception e) {
 
-            System.out.println(
-                    "Job failed: " + jobId
-                            + " Error: " + e.getMessage()
-            );
+            log.error("Job failed: {}", jobId, e);
 
             try {
 
                 jobStatusService.scheduleRetry(jobId);
 
+                log.warn("Retry scheduled for job: {}", jobId);
+
             } catch (Exception updateException) {
 
-                System.out.println(
-                        "Could not schedule retry for Job: "
-                                + jobId
-                                + " Error: "
-                                + updateException.getMessage()
+                log.error(
+                        "Could not schedule retry for job: {}",
+                        jobId,
+                        updateException
                 );
 
             }
