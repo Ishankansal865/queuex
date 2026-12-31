@@ -2,6 +2,7 @@ package com.queuex.service;
 
 import com.queuex.entity.Job;
 import com.queuex.enums.JobStatus;
+import com.queuex.exception.JobNotFoundException;
 import com.queuex.repository.JobRepository;
 import com.queuex.dto.JobStatusResponse;
 import com.queuex.event.JobStatusChangedEvent;
@@ -37,29 +38,49 @@ public class JobStatusService {
 
         String key = getRedisKey(jobId);
 
-        String cachedStatus = redisService.get(key);
+        try {
 
-        if (cachedStatus != null) {
+            // Step 1: Check Redis
+            String cachedStatus = redisService.get(key);
 
-            System.out.println("Cache HIT: " + jobId);
+            if (cachedStatus != null) {
 
-            return new JobStatusResponse(
-                    jobId,
-                    cachedStatus,
-                    "REDIS"
+                System.out.println("Redis Cache HIT: " + jobId);
+
+                return new JobStatusResponse(
+                        jobId,
+                        cachedStatus,
+                        "REDIS"
+                );
+            }
+
+        } catch (Exception e) {
+
+            System.out.println(
+                    "Redis unavailable. Using PostgreSQL."
             );
         }
 
-        System.out.println("Cache MISS: " + jobId);
-
+        // Step 2: Fetch from PostgreSQL
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() ->
-                        new RuntimeException("Job not found"));
+                        new JobNotFoundException(jobId));
 
         String status = job.getStatus().name();
 
-        redisService.saveWithExpiry(key, status, 300);
+        // Step 3: Try updating Redis
+        try {
 
+            redisService.saveWithExpiry(key, status, 300);
+
+        } catch (Exception e) {
+
+            System.out.println(
+                    "Could not update Redis cache."
+            );
+        }
+
+        // Step 4: Return database result
         return new JobStatusResponse(
                 jobId,
                 status,
@@ -104,7 +125,7 @@ public class JobStatusService {
 
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() ->
-                        new RuntimeException("Job not found"));
+                        new JobNotFoundException(jobId));
 
         if (job.getRetryCount() < job.getMaxRetries()) {
 
@@ -145,7 +166,7 @@ public class JobStatusService {
 
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() ->
-                        new RuntimeException("Job not found"));
+                        new JobNotFoundException(jobId));
 
         // Only DEAD jobs can be manually retried
         if (job.getStatus() != JobStatus.DEAD) {

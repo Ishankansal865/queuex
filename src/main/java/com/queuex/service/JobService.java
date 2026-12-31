@@ -5,6 +5,7 @@ import com.queuex.dto.JobResponse;
 import com.queuex.entity.Job;
 import com.queuex.enums.JobPriority;
 import com.queuex.enums.JobStatus;
+import com.queuex.exception.JobNotFoundException;
 import com.queuex.repository.JobRepository;
 import org.springframework.stereotype.Service;
 
@@ -48,12 +49,13 @@ public class JobService {
                 .toList();
     }
 
-    public JobResponse getJobById(Long id){
+    public JobResponse getJobById(Long id) {
 
         Job job = jobRepository.findById(id)
-                    .orElseThrow(() ->
-                            new RuntimeException("Job not found with ID: " + id)
+                .orElseThrow(() ->
+                        new JobNotFoundException(id)
                 );
+
         return convertToResponse(job);
     }
 
